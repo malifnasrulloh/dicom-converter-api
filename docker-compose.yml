@@ -5,16 +5,30 @@ services:
       dockerfile: Dockerfile
     container_name: dicom-converter-api
     ports:
-      - "8080:8080"
+      - "2347:8080"
     environment:
       - PORT=8080
       - HOST=0.0.0.0
-      - ORTHANC_URL=http://orthanc
-      - ORTHANC_PORT=8042
-      - ORTHANC_USER=orthanc
-      - ORTHANC_PASS=orthanc
-      - USE_CSTORE_UPLOAD=true
+      - DATA_DIR=/app/data
+      - ORTHANC_URL=${ORTHANC_URL:-http://orthanc}
+      - ORTHANC_PORT=${ORTHANC_PORT:-8042}
+      - ORTHANC_USER=${ORTHANC_USER:?ORTHANC_USER must be set}
+      - ORTHANC_PASS=${ORTHANC_PASS:?ORTHANC_PASS must be set}
+      - USE_CSTORE_UPLOAD=${USE_CSTORE_UPLOAD:-false}
+      - ALLOWED_URL_HOSTS=${ALLOWED_URL_HOSTS:-127.0.0.1,localhost,host.docker.internal}
+      - CORS_ORIGINS=${CORS_ORIGINS:-}
+      - CONVERTER_API_KEY=${CONVERTER_API_KEY:-}
+      - WORKER_COUNT=3
+      - DCMTK_CONCURRENCY=3
+      - URL_DOWNLOAD_CONCURRENCY=4
+      - CSTORE_CONCURRENCY=2
+      - MIN_FREE_DISK_PCT=${MIN_FREE_DISK_PCT:-5}
+      - MIN_FREE_DISK_GB=${MIN_FREE_DISK_GB:-2}
+    volumes:
+      - converter-data:/app/data
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
       interval: 30s
@@ -22,27 +36,19 @@ services:
       retries: 3
       start_period: 10s
     networks:
-      - dcm-net
-
-  orthanc:
-    image: orthancteam/orthanc:26.4.2
-    container_name: orthanc
-    ports:
-      - "8042:8042"   # Web UI & REST API
-      - "4242:4242"   # DICOM C-STORE port
-    environment:
-      - ORTHANC__DICOM_AET=ORTHANC
-      - ORTHANC__DICOM_PORT=4242
-      - ORTHANC__REGISTERED_USERS={"orthanc":"orthanc"}
-    volumes:
-      - orthanc-data:/var/lib/orthanc/db
-    restart: unless-stopped
-    networks:
-      - dcm-net
+      - pacs-net
+    mem_limit: 1024m
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
 
 networks:
-  dcm-net:
-    driver: bridge
+  pacs-net:
+    external: true
+    name: pacs-net
 
 volumes:
-  orthanc-data:
+  converter-data:
